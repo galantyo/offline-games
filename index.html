@@ -125,6 +125,14 @@ main.felt{background:radial-gradient(ellipse at top,#15803d,#0f5132 70%);display
 .mj.hint{animation:mjh .5s 4}
 @keyframes mjh{50%{background:#86efac}}
 .mj.gone{opacity:0;transform:scale(.8)}
+/* princess */
+.prwrap{flex:1;min-height:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;padding:4px;touch-action:none}
+.prc{display:block;border-radius:8px;flex:none}
+.dpad{display:grid;grid-template-columns:repeat(3,64px);grid-template-rows:repeat(3,50px);gap:6px;flex:none}
+.dpad button{background:rgba(255,255,255,.14);color:#fff;font-size:22px;border-radius:14px;padding:0;touch-action:none}
+.dpad button:active{background:rgba(255,255,255,.3)}
+@media (max-height:620px){.dpad{display:none}}
+
 </style>
 </head>
 <body>
@@ -665,6 +673,189 @@ games.mahjong={title:'מה ג׳ונג',icon:'🀄',
   this.onResize=()=>render();window.addEventListener('resize',this.onResize);
   save();render();}};
 
+/* ---------- Princess & witches (maze chase) ---------- */
+const PR_MAZES=[["##########", "#........#", "#o##.###.#", "#.##.###.#", "#.........", "#.##.#.###", "#....#...#", "####.###.#", "####.#....", "####.#.##-", ".....#.#HH", "####.#.###", "####.#....", "####.#.###", "#........#", "#.##.###.#", "#o.#......", "##.#.#.###", "#....#...#", "#.........", "##########"], ["##########", "#....#....", "#o##.#.##.", "#.##...##.", "#.........", "#.#.#.#.##", "#.#...#...", "#.#####.##", "#....#....", "#.##.#.##-", "..##.#.#HH", "#.##.#.###", "#....#....", "#.##.#.###", "#.........", "#.##.##.##", "#o.#......", "##.#.##.##", "#....#....", "#.........", "##########"], ["##########", "#...#.....", "#o#.#.###.", "#.#.......", "#.#.##.###", "#........#", "###.#.##.#", "#...#..#.#", "#.###.....", "#.....###-", "###.#.#HHH", "#...#.####", "#.###.....", "#.....#.##", "#.###.#...", "#o....#.#.", "##.##.....", "#.....#.#.", "#.###.#...", "#.........", "##########"]];
+const PR_LEVELS=[
+  {n:'יער אביבי',m:0,wit:3,ws:.72,fr:8,th:{bg:'#0c2414',wall:'#1f6b2e',wall2:'#3fa34d',door:'#fde68a',b:['#e11d48','#7c3aed','#2563eb']}},
+  {n:'ביצה ערפילית',m:1,wit:4,ws:.78,fr:7,th:{bg:'#0b2423',wall:'#245e57',wall2:'#5fa89c',door:'#fde68a',b:['#f43f5e','#a855f7','#fb923c']}},
+  {n:'יער בסתיו',m:2,wit:4,ws:.84,fr:6,th:{bg:'#24140a',wall:'#9a3f12',wall2:'#e07b2e',door:'#fef3c7',b:['#dc2626','#7c3aed','#facc15']}},
+  {n:'יער מושלג',m:0,wit:4,ws:.9,fr:5,th:{bg:'#0f1e33',wall:'#7fb2dd',wall2:'#e6f2ff',door:'#fca5a5',b:['#ef4444','#3b82f6','#a855f7']}},
+  {n:'יער בלילה',m:2,wit:4,ws:.96,fr:4,th:{bg:'#090616',wall:'#36256a',wall2:'#7b61d1',door:'#f9a8d4',b:['#f472b6','#60a5fa','#c084fc']}}];
+const PR_HATS=['#dc2626','#9333ea','#0d9488','#ea580c'];
+const PR_DIRS=[[1,0],[0,1],[-1,0],[0,-1]];
+function prRR(c,x,y,w,h,r){c.beginPath();c.moveTo(x+r,y);c.arcTo(x+w,y,x+w,y+h,r);c.arcTo(x+w,y+h,x,y+h,r);c.arcTo(x,y+h,x,y,r);c.arcTo(x,y,x+w,y,r);c.closePath();c.fill();}
+function prDrawPrincess(c,cx,cy,s,face,t,moving,scale){
+  c.save();c.translate(cx,cy+(moving?Math.sin(t*14)*s*.04:0));if(scale!=null)c.scale(scale,scale);if(face===2)c.scale(-1,1);
+  c.fillStyle='#f472b6';c.beginPath();c.moveTo(-s*.12,-s*.02);c.lineTo(s*.12,-s*.02);c.lineTo(s*.34,s*.44);c.lineTo(-s*.34,s*.44);c.closePath();c.fill();
+  c.fillStyle='#fbcfe8';c.fillRect(-s*.26,s*.3,s*.52,s*.06);
+  c.fillStyle='#92400e';c.beginPath();c.arc(-s*.03,-s*.15,s*.19,0,7);c.fill();
+  c.fillStyle='#fcd9b6';c.beginPath();c.arc(s*.04,-s*.15,s*.14,0,7);c.fill();
+  c.fillStyle='#1e293b';c.beginPath();c.arc(s*.1,-s*.17,s*.025,0,7);c.fill();
+  c.fillStyle='#f87171';c.beginPath();c.arc(s*.12,-s*.09,s*.025,0,7);c.fill();
+  c.fillStyle='#facc15';c.beginPath();c.moveTo(-s*.14,-s*.28);c.lineTo(-s*.14,-s*.44);c.lineTo(-s*.07,-s*.35);c.lineTo(0,-s*.48);c.lineTo(s*.07,-s*.35);c.lineTo(s*.14,-s*.44);c.lineTo(s*.14,-s*.28);c.closePath();c.fill();
+  c.restore();}
+function prDrawWitch(c,cx,cy,s,hat,face,st,t,flash){
+  c.save();c.translate(cx,cy+Math.sin(t*6+cx*.05)*s*.05);if(face===2)c.scale(-1,1);
+  if(st==='eaten')c.globalAlpha=.55;
+  c.strokeStyle='#8b5a2b';c.lineWidth=s*.07;c.lineCap='round';c.beginPath();c.moveTo(-s*.42,s*.24);c.lineTo(s*.44,s*.16);c.stroke();
+  c.fillStyle='#d4a017';c.beginPath();c.moveTo(-s*.3,s*.22);c.lineTo(-s*.56,s*.06);c.lineTo(-s*.58,s*.4);c.closePath();c.fill();
+  const fr=st==='fright';
+  if(st!=='eaten'){
+    c.fillStyle=fr?(flash?'#f8fafc':'#93c5fd'):'#1f2937';
+    c.beginPath();c.moveTo(-s*.22,s*.22);c.lineTo(s*.14,s*.2);c.lineTo(s*.04,-s*.1);c.lineTo(-s*.12,-s*.1);c.closePath();c.fill();
+    c.fillStyle=fr?'#e0f2fe':'#86efac';c.beginPath();c.arc(0,-s*.16,s*.12,0,7);c.fill();
+    c.fillStyle='#111827';c.beginPath();c.arc(s*.05,-s*.18,s*.022,0,7);c.fill();
+    if(fr){c.strokeStyle='#111827';c.lineWidth=s*.025;c.beginPath();c.moveTo(-s*.04,-s*.09);c.lineTo(0,-s*.11);c.lineTo(s*.04,-s*.09);c.lineTo(s*.08,-s*.11);c.stroke();}
+    else{c.fillStyle='#4ade80';c.beginPath();c.moveTo(s*.1,-s*.16);c.lineTo(s*.19,-s*.13);c.lineTo(s*.1,-s*.11);c.fill();}}
+  c.fillStyle=fr?(flash?'#ffffff':'#60a5fa'):hat;
+  c.beginPath();c.ellipse(0,-s*.25,s*.22,s*.05,0,0,7);c.fill();
+  c.beginPath();c.moveTo(-s*.12,-s*.26);c.lineTo(s*.12,-s*.26);c.quadraticCurveTo(s*.02,-s*.45,-s*.2,-s*.6);c.closePath();c.fill();
+  c.restore();}
+games.princess={title:'הנסיכה והמכשפות',icon:'👑',
+ stat(){const b=store.get('pr_best',0);return b?'שיא: '+b:'עוד לא שוחק';},
+ mount(v){this.v=v;this.menu();},
+ unmount(){this.stop();},
+ stop(){if(this.raf)cancelAnimationFrame(this.raf);this.raf=null;if(this.off)this.off();this.off=null;},
+ back(){if(this.inGame){this.menu();return true;}return false;},
+ menu(){this.stop();this.inGame=false;const v=this.v;v.className='pad';v.innerHTML='';v.scrollTop=0;setActions([]);
+  const un=Math.min(4,store.get('pr_unlock',0)),best=store.get('pr_best',0);
+  v.append(el('p','lead',best?`שיא: ${best} נקודות. בחרו מסך:`:'בחרו מסך כדי להתחיל:'));
+  PR_LEVELS.forEach((L,i)=>{const lock=i>un;
+    const b=el('button','big',`<b>${lock?'🔒':'🌲'} ${i+1}. ${L.n}</b><span>${L.wit} מכשפות</span><small>${lock?'ייפתח כשתסיימו את המסך הקודם':`מהירות המכשפות: ${Math.round(L.ws*100)}% · כוח הפטרייה: ${L.fr} שניות`}</small>`);
+    if(lock){b.disabled=true;b.style.opacity=.5;}else b.onclick=()=>this.play(i);v.append(b);});
+  const h=el('button','link','איך משחקים?');
+  h.onclick=()=>modal('הנסיכה והמכשפות','הנסיכה אוספת פירות יער ביער. מכשפות על מטאטאים רודפות אחריה.<br>🍄 פטרייה נותנת לה כוח לכמה שניות: המכשפות נבהלות ומאירות בכחול, ואפשר לתפוס אותן.<br>אוספים את כל הפירות כדי לעבור למסך הבא.<br>שליטה: מחליקים על המסך או משתמשים בחצים.');
+  v.append(h);},
+ play(start){
+  this.stop();this.inGame=true;$('#modal').hidden=true;const self=this,v=this.v;
+  v.className='felt';v.innerHTML='';
+  const bar=el('div','sbar'),sEl=el('span'),lEl=el('span');bar.append(sEl,lEl);
+  const wrap=el('div','prwrap'),cv=el('canvas','prc'),pad=el('div','dpad');pad.dir='ltr';wrap.append(cv,pad);v.append(bar,wrap);
+  [['▲',3,'2/1'],['◀',2,'1/2'],['▶',0,'3/2'],['▼',1,'2/3']].forEach(([t,d,a])=>{const b=el('button',null,t);const [c,r]=a.split('/');b.style.gridColumn=c;b.style.gridRow=r;
+    b.addEventListener('pointerdown',e=>{e.preventDefault();setDir(d);});pad.append(b);});
+  const c=cv.getContext('2d');const W=19,H=21,PS=5.5,SCHED=[7,20,7,20,5,20,5];
+  let L,grid,left,P,wits,mode,modeI,modeT,frT,eatK,S=16,dpr=1,wallC=null,T=0,paused=false,pops=[],lastSt='';
+  const G={lvl:start,score:0,lives:3,state:'ready',st:1.6,loop:0};
+  const wrapX=x=>((x%W)+W)%W;
+  const cell=(x,y)=>y<0||y>=H?'#':grid[y][wrapX(x)];
+  const walk=(x,y,lair)=>{const ch=cell(x,y);if(ch==='#')return false;if(ch==='-'||ch==='H')return lair;return true;};
+  function bfs(sx,sy){const d=Array.from({length:H},()=>Array(W).fill(1e9));d[sy][sx]=0;const q=[[sx,sy]];
+    while(q.length){const [x,y]=q.shift();for(const [dx,dy] of PR_DIRS){const nx=wrapX(x+dx),ny=y+dy;if(walk(nx,ny,true)&&d[ny][nx]>d[y][x]+1){d[ny][nx]=d[y][x]+1;q.push([nx,ny]);}}}return d;}
+  let dExit,dHome;
+  function loadLevel(){L=PR_LEVELS[G.lvl];const half=PR_MAZES[L.m];grid=half.map(r=>(r+[...r.slice(0,9)].reverse().join('')).split(''));
+    grid[16][9]=' ';left=0;grid.forEach(r=>r.forEach(ch=>{if(ch==='.'||ch==='o')left++;}));
+    dExit=bfs(9,8);dHome=bfs(9,10);resize();resetActors();G.state='ready';G.st=1.8;}
+  function mk(x,y){return {x,y,tx:x,ty:y,p:0,d:-1,nd:-1,face:0};}
+  function resetActors(){P=mk(9,16);P.face=2;P.choose=prChoose;P.onArrive=eat;
+    const homes=[[9,8,0],[9,10,1.5],[8,10,5],[10,10,9]];
+    wits=[];for(let i=0;i<L.wit;i++){const [x,y,rel]=homes[i];const w=mk(x,y);w.i=i;w.rel=rel;w.m=i===0?'scatter':'home';w.face=2;w.choose=witChoose;w.onArrive=witArrive;wits.push(w);}
+    modeI=0;mode='scatter';modeT=SCHED[0];frT=0;eatK=0;pops=[];}
+  function setTarget(e,d){e.d=d;e.tx=e.x+PR_DIRS[d][0];e.ty=e.y+PR_DIRS[d][1];e.p=0;if(d===0||d===2)e.face=d;}
+  function reverse(e){if(e.d<0)return;const p=e.p;e.x=wrapX(e.tx);e.y=e.ty;setTarget(e,(e.d+2)%4);e.p=1-p;}
+  function advance(e,dist){let g=0;
+    while(dist>1e-6&&g++<6){
+      if(e.d<0){const nd=e.choose(e);if(nd<0)return;setTarget(e,nd);}
+      const rem=1-e.p;if(dist<rem){e.p+=dist;return;}
+      dist-=rem;e.x=wrapX(e.tx);e.y=e.ty;e.p=0;e.d0=e.d;if(e.onArrive)e.onArrive(e);
+      const nd=e.choose(e);if(nd<0){e.d=-1;return;}setTarget(e,nd);}}
+  function prChoose(e){const ok=d=>d>=0&&walk(e.x+PR_DIRS[d][0],e.y+PR_DIRS[d][1],false);
+    if(ok(e.nd))return e.nd;const cur=e.d>=0?e.d:e.d0;return ok(cur)?cur:-1;}
+  function setDir(d){if(G.state!=='play'&&G.state!=='ready')return;
+    if(P.d>=0&&d===(P.d+2)%4){reverse(P);P.nd=d;return;}P.nd=d;}
+  function eat(e){const ch=grid[e.y][e.x];
+    if(ch==='.'){grid[e.y][e.x]=' ';G.score+=10;left--;}
+    else if(ch==='o'){grid[e.y][e.x]=' ';G.score+=50;left--;frT=L.fr;eatK=0;
+      wits.forEach(w=>{if(w.m==='chase'||w.m==='scatter'||w.m==='fright'){w.m='fright';reverse(w);}});}
+    if(left===0){G.state='clear';G.st=2.2;const u=store.get('pr_unlock',0);if(G.lvl+1>u)store.set('pr_unlock',Math.min(4,G.lvl+1));}}
+  function witArrive(w){if(w.m==='eaten'&&w.x===9&&w.y===10){w.m='out';w.d=-1;}else if(w.m==='out'&&w.x===9&&w.y===8)w.m=mode;}
+  function target(w){if(w.m==='scatter')return [[W-2,-3],[1,-3],[W-1,H+1],[0,H+1]][w.i];
+    const pd=P.d>=0?P.d:(P.d0!=null?P.d0:2),[dx,dy]=PR_DIRS[pd];
+    if(w.i===0)return [P.x,P.y];
+    if(w.i===1)return [P.x+dx*4,P.y+dy*4];
+    if(w.i===2){const a=[P.x+dx*2,P.y+dy*2],r=wits[0];return [2*a[0]-r.x,2*a[1]-r.y];}
+    return Math.hypot(w.x-P.x,w.y-P.y)>7?[P.x,P.y]:[0,H+1];}
+  function witChoose(w){if(w.m==='home')return -1;const lair=w.m==='out'||w.m==='eaten';const opts=[];
+    for(const d of [3,2,1,0]){if(w.d>=0&&d===(w.d+2)%4)continue;
+      const nx=w.x+PR_DIRS[d][0],ny=w.y+PR_DIRS[d][1];if(!walk(nx,ny,lair))continue;opts.push(d);}
+    if(!opts.length){if(w.d<0)return -1;const r=(w.d+2)%4;return walk(w.x+PR_DIRS[r][0],w.y+PR_DIRS[r][1],lair)?r:-1;}
+    const nb=d=>[wrapX(w.x+PR_DIRS[d][0]),w.y+PR_DIRS[d][1]];
+    let pick;
+    if(lair){const D=w.m==='out'?dExit:dHome;pick=opts.reduce((a,d)=>{const [x,y]=nb(d),[ax,ay]=nb(a);return D[y][x]<D[ay][ax]?d:a;});}
+    else if(w.m==='fright')pick=opts[Math.random()*opts.length|0];
+    else{const [tx,ty]=target(w);pick=opts.reduce((a,d)=>{const [x,y]=nb(d),[ax,ay]=nb(a);return (x-tx)**2+(y-ty)**2<(ax-tx)**2+(ay-ty)**2?d:a;});}
+    return pick;}
+  const pos=e=>{if(e.d<0||e.p===0)return [e.x,e.y];return [e.x+(e.tx-e.x)*e.p,e.y+(e.ty-e.y)*e.p];};
+  function update(dt){T+=dt;pops.forEach(p=>p.t-=dt);pops=pops.filter(p=>p.t>0);
+    if(G.state==='ready'){if((G.st-=dt)<=0)G.state='play';return;}
+    if(G.state==='dying'){if((G.st-=dt)<=0){G.lives--;if(G.lives<=0)return over();resetActors();G.state='ready';G.st=1.5;}return;}
+    if(G.state==='clear'){if((G.st-=dt)<=0)nextLevel();return;}
+    if(G.state!=='play')return;
+    if(frT>0){frT-=dt;if(frT<=0)wits.forEach(w=>{if(w.m==='fright')w.m=mode;});}
+    else{modeT-=dt;if(modeT<=0){modeI++;mode=modeI%2?'chase':'scatter';modeT=modeI<SCHED.length?SCHED[modeI]:1e9;
+      wits.forEach(w=>{if(w.m==='chase'||w.m==='scatter'){w.m=mode;reverse(w);}});}}
+    advance(P,PS*dt);if(G.state!=='play')return;
+    const ws=Math.min(1.05,L.ws+G.loop*.05);
+    wits.forEach(w=>{if(w.m==='home'){if((w.rel-=dt)<=0){w.m='out';w.d=-1;}return;}
+      advance(w,PS*dt*(w.m==='fright'?.5:w.m==='eaten'?2:w.m==='out'?.6:ws));});
+    const [px,py]=pos(P);
+    for(const w of wits){if(w.m==='home'||w.m==='eaten'||w.m==='out')continue;const [wx,wy]=pos(w);let dx=Math.abs(wx-px);dx=Math.min(dx,W-dx);
+      if(dx<.6&&Math.abs(wy-py)<.6){
+        if(w.m==='fright'){w.m='eaten';const pts=200<<eatK;eatK=Math.min(eatK+1,3);G.score+=pts;pops.push({x:wx,y:wy,s:pts,t:1});}
+        else{G.state='dying';G.st=1.4;return;}}}}
+  function nextLevel(){G.lvl++;
+    if(G.lvl>=PR_LEVELS.length){G.lvl=0;G.loop++;
+      modal('כל הכבוד! 🎉',`עברתם את כל ${PR_LEVELS.length} המסכים!<br>ניקוד: ${G.score}<br>ממשיכים לסיבוב נוסף, והמכשפות קצת יותר מהירות.`,[{t:'להמשיך',primary:true}]);}
+    loadLevel();}
+  function over(){G.state='over';const b=store.get('pr_best',0),nb=G.score>b;if(nb)store.set('pr_best',G.score);
+    modal('המשחק נגמר',`ניקוד: ${G.score}${nb?'<br>🏆 שיא חדש!':''}<br>הגעתם למסך: ${PR_LEVELS[G.lvl].n}`,[{t:'לשחק שוב',primary:true,fn:()=>self.play(start)},{t:'לתפריט',fn:()=>self.menu()}]);}
+  function resize(){const padH=pad.offsetParent?pad.offsetHeight+10:0;const aw=wrap.clientWidth-8,ah=wrap.clientHeight-padH-8;
+    S=Math.max(8,Math.floor(Math.min(aw/W,ah/H)));dpr=window.devicePixelRatio||1;
+    cv.style.width=W*S+'px';cv.style.height=H*S+'px';cv.width=Math.round(W*S*dpr);cv.height=Math.round(H*S*dpr);
+    wallC=document.createElement('canvas');wallC.width=cv.width;wallC.height=cv.height;const w=wallC.getContext('2d');w.scale(dpr,dpr);
+    [[L.th.wall,.08],[L.th.wall2,.3]].forEach(([col,ins])=>{w.fillStyle=col;const i=S*ins;
+      for(let y=0;y<H;y++)for(let x=0;x<W;x++){if(grid[y][x]!=='#')continue;const X=x*S,Y=y*S;
+        prRR(w,X+i,Y+i,S-2*i,S-2*i,(S-2*i)/2.2);
+        if(x+1<W&&grid[y][x+1]==='#')w.fillRect(X+S/2,Y+i,S,S-2*i);
+        if(y+1<H&&grid[y+1][x]==='#')w.fillRect(X+i,Y+S/2,S-2*i,S);}});
+    w.fillStyle=L.th.door;for(let x=0;x<W;x++)if(grid[9][x]==='-')w.fillRect(x*S,9*S+S*.42,S,S*.16);}
+  function draw(){const s=S;c.setTransform(dpr,0,0,dpr,0,0);c.fillStyle=L.th.bg;c.fillRect(0,0,W*s,H*s);
+    const flashWalls=G.state==='clear'&&Math.floor(G.st*6)%2===0;
+    if(!flashWalls)c.drawImage(wallC,0,0,W*s,H*s);
+    for(let y=0;y<H;y++)for(let x=0;x<W;x++){const ch=grid[y][x],cx=x*s+s/2,cy=y*s+s/2;
+      if(ch==='.'){c.fillStyle=L.th.b[(x*7+y*3)%3];c.beginPath();c.arc(cx,cy,s*.13,0,7);c.fill();
+        c.fillStyle='rgba(255,255,255,.7)';c.beginPath();c.arc(cx-s*.04,cy-s*.04,s*.035,0,7);c.fill();}
+      else if(ch==='o'){const k=1+.1*Math.sin(T*6);c.save();c.translate(cx,cy);c.scale(k,k);
+        c.fillStyle='#fef3c7';c.fillRect(-s*.09,0,s*.18,s*.28);
+        c.fillStyle='#dc2626';c.beginPath();c.arc(0,s*.02,s*.32,Math.PI,0);c.closePath();c.fill();
+        c.fillStyle='#fff';[[-.15,-.1],[.1,-.16],[.16,-.04],[-.02,-.22]].forEach(([a,b])=>{c.beginPath();c.arc(a*s,b*s,s*.045,0,7);c.fill();});c.restore();}}
+    const drawAt=(e,fn)=>{const [x,y]=pos(e);fn(x*s+s/2,y*s+s/2);if(x>W-1)fn((x-W)*s+s/2,y*s+s/2);if(x<0)fn((x+W)*s+s/2,y*s+s/2);};
+    if(G.state!=='clear')wits.forEach(w=>drawAt(w,(X,Y)=>{const hy=w.m==='home'?Math.sin(T*4+w.i)*s*.15:0;
+      prDrawWitch(c,X,Y+hy,s*1.05,PR_HATS[w.i],w.face,w.m,T,w.m==='fright'&&frT<2&&Math.floor(frT*5)%2===0);}));
+    drawAt(P,(X,Y)=>{if(G.state==='dying'){const k=Math.max(0,G.st/1.4);c.save();c.translate(X,Y);c.rotate((1-k)*8);prDrawPrincess(c,0,0,s*1.05,P.face,T,false,k);c.restore();}
+      else prDrawPrincess(c,X,Y,s*1.05,P.face,T,G.state==='play'&&P.d>=0);});
+    c.textAlign='center';c.textBaseline='middle';
+    pops.forEach(p=>{c.fillStyle='#fde68a';c.font=`bold ${Math.round(s*.6)}px system-ui,sans-serif`;c.fillText(p.s,p.x*s+s/2,p.y*s+s/2-(1-p.t)*s);});
+    const msg=G.state==='ready'?'מוכנים?':G.state==='clear'?'כל הכבוד!':paused?'הפסקה':'';
+    if(msg){c.font=`bold ${Math.round(s*.95)}px system-ui,sans-serif`;c.lineWidth=4;c.strokeStyle='rgba(0,0,0,.6)';c.strokeText(msg,W*s/2,12.5*s);c.fillStyle='#fde68a';c.fillText(msg,W*s/2,12.5*s);}
+    const stt=`ניקוד: ${G.score}|${L.n} · ${'👑'.repeat(Math.max(0,G.lives))}`;
+    if(stt!==lastSt){lastSt=stt;const [a,b]=stt.split('|');sEl.textContent=a;lEl.textContent=b;}}
+  let sx=0,sy=0,act=false;
+  const pd=e=>{if(e.target.closest('.dpad'))return;act=true;sx=e.clientX;sy=e.clientY;};
+  const pm=e=>{if(!act)return;const dx=e.clientX-sx,dy=e.clientY-sy;if(Math.max(Math.abs(dx),Math.abs(dy))<18)return;
+    setDir(Math.abs(dx)>Math.abs(dy)?(dx>0?0:2):(dy>0?1:3));sx=e.clientX;sy=e.clientY;};
+  const pu=()=>{act=false;};
+  wrap.addEventListener('pointerdown',pd);wrap.addEventListener('pointermove',pm);window.addEventListener('pointerup',pu);
+  const kd=e=>{const m={ArrowRight:0,ArrowDown:1,ArrowLeft:2,ArrowUp:3}[e.key];if(m!=null){e.preventDefault();setDir(m);}};
+  window.addEventListener('keydown',kd);
+  const rz=()=>{resize();};window.addEventListener('resize',rz);
+  this.off=()=>{window.removeEventListener('pointerup',pu);window.removeEventListener('keydown',kd);window.removeEventListener('resize',rz);};
+  setActions([{t:'⏸',label:'הפסקה',fn:e=>{paused=!paused;}},{t:'חדש',fn:()=>confirmNew(()=>self.play(start))}]);
+  if(window.__PR_TEST)window.__pr={G,get grid(){return grid},get P(){return P},get wits(){return wits},setDir,get left(){return left},set left(v){left=v;},eat};
+  loadLevel();let last=0;
+  const loop=ts=>{self.raf=requestAnimationFrame(loop);const dt=Math.min(.05,last?(ts-last)/1000:0);last=ts;
+    if(!paused&&!document.hidden&&$('#modal').hidden)update(dt);draw();};
+  self.raf=requestAnimationFrame(loop);}};
+
 /* ---------- app shell ---------- */
 let current=null,currentKey=null,navOk=true,installEvt=null;
 function open(name){
@@ -686,6 +877,7 @@ function renderMenu(v){v.classList.add('pad');
   const sec=(t,list)=>{v.append(el('h3','sec',t));const grid=el('div','grid');
     list.forEach(k=>{const g=games[k];const t=el('button','tile',`<div class="ic">${g.icon}</div><div class="nm">${g.title}</div><div class="st">${g.stat()}</div>`);t.onclick=()=>go(k);grid.append(t);});v.append(grid);};
   sec('משחקי חשיבה',['g2048','memory','trivia','mahjong']);
+  sec('משחקי פעולה',['princess']);
   sec('סוליטייר',['klondike','open','pyramid']);
   const foot=el('div','foot');
   let ready=false;try{ready=!!(navigator.serviceWorker&&navigator.serviceWorker.controller);}catch(e){}
