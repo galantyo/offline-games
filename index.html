@@ -107,6 +107,24 @@ main.felt{background:radial-gradient(ellipse at top,#15803d,#0f5132 70%);display
 .autobtn{position:absolute;bottom:calc(14px + env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);background:var(--gold);color:#111;font-weight:700;z-index:3000;padding:11px 20px;border-radius:999px;box-shadow:0 4px 14px rgba(0,0,0,.4)}
 .autobtn:active{transform:translateX(-50%) scale(.96)}
 .autobtn[hidden]{display:none}
+/* mahjong */
+.seg{display:flex;gap:6px;background:var(--panel);padding:4px;border-radius:12px}
+.seg button{flex:1;background:none;padding:10px 4px}
+.seg button.on{background:var(--accent);color:#052e16;font-weight:700}
+.hint2{color:var(--muted);font-size:13px;margin:6px 2px 14px}
+.big.go{background:#14532d}
+.mjwrap{flex:1;min-height:0;overflow:auto;display:flex;padding:6px;touch-action:pan-x pan-y}
+.mjb{position:relative;margin:auto;flex:none}
+.mj{position:absolute;width:var(--tw);height:var(--th);background:linear-gradient(160deg,#fffef8,#efe6c8);border-radius:calc(var(--tw)*.14);border:1px solid #cdbf95;box-shadow:var(--dd) var(--dd) 0 #a8946a,calc(var(--dd) + 1px) calc(var(--dd) + 1px) 3px rgba(0,0,0,.4);display:flex;flex-direction:column;align-items:center;justify-content:center;line-height:1;font-family:"Noto Sans CJK SC","Noto Serif CJK SC","PingFang SC","Hiragino Sans","Microsoft YaHei",sans-serif;cursor:pointer;transition:opacity .15s,transform .15s}
+.mj .mn{font-size:calc(var(--tw)*.5);font-weight:800}
+.mj .ms{font-size:calc(var(--tw)*.3);margin-top:4%}
+.mj .mw{font-size:calc(var(--tw)*.64);font-weight:700}
+.mj .me{font-size:calc(var(--tw)*.58)}
+.mj.sel{background:#fde68a;border-color:#f59e0b}
+.mj.blk{filter:brightness(.78)}
+.mj.hint{animation:mjh .5s 4}
+@keyframes mjh{50%{background:#86efac}}
+.mj.gone{opacity:0;transform:scale(.8)}
 </style>
 </head>
 <body>
@@ -518,6 +536,135 @@ games.pyramid={title:'סוליטייר פירמידה',icon:'🔺',
  },
  unmount(){if(this.cleanup)this.cleanup();}};
 
+/* ---------- Mahjong solitaire ---------- */
+const MJ_LAYOUTS=(()=>{
+  function B(n,wide,fn){const m=new Map();
+    const a={add(c,r,z){const x=Math.round(c*2),y=Math.round(r*2);m.set(x+','+y+','+z,{x,y,z});},
+      rect(c0,r0,w,h,z){for(let r=0;r<h;r++)for(let c=0;c<w;c++)a.add(c0+c,r0+r,z);}};
+    fn(a);const P=[...m.values()];
+    const mx=Math.max(...P.map(p=>p.x)),my=Math.max(...P.map(p=>p.y)),Z=Math.max(...P.map(p=>p.z));
+    const order=P.map((p,i)=>i).sort((i,j)=>P[i].z-P[j].z||P[i].y-P[j].y||P[i].x-P[j].x);
+    return {n,wide,P,cols:mx/2+1,rows:my/2+1,Z,order};}
+  return [
+    B('התחלה',false,a=>{a.rect(0,0,6,5,0);a.rect(1,1,4,3,1);a.rect(2,2,2,1,2);}),
+    B('פירמידה',false,a=>{a.rect(0,0,8,6,0);a.rect(1,1,6,4,1);a.rect(2,2,4,2,2);a.rect(3,2.5,2,1,3);}),
+    B('מגדלים',false,a=>{a.rect(0,0,7,8,0);[[0,0],[5,0],[0,6],[5,6]].forEach(([c,r])=>{a.rect(c,r,2,2,1);a.add(c+.5,r+.5,2);});a.rect(2,3,3,2,1);}),
+    B('צלב',false,a=>{a.rect(2,0,3,10,0);a.rect(0,4,7,2,0);a.rect(3,1,1,8,1);a.rect(1,4,5,2,1);a.rect(3,3,1,4,2);a.add(2,4.5,2);a.add(4,4.5,2);}),
+    B('צב (הקלאסי)',true,a=>{[[1,12],[3,8],[2,10],[1,12],[1,12],[2,10],[3,8],[1,12]].forEach(([c,n],r)=>a.rect(c,r,n,1,0));
+      a.add(0,3.5,0);a.add(13,3.5,0);a.add(14,3.5,0);a.rect(4,1,6,6,1);a.rect(5,2,4,4,2);a.rect(6,3,2,2,3);a.add(6.5,3.5,4);})];})();
+const MJ_DIFF=[
+  {n:'קל',d:'רמזים וערבובים בלי הגבלה, אבנים חסומות מוצללות, הלוח תמיד פתיר.',hints:99,shuf:99,solv:true,dim:true},
+  {n:'רגיל',d:'3 רמזים ו-2 ערבובים, הלוח תמיד פתיר.',hints:3,shuf:2,solv:true,dim:false},
+  {n:'קשה',d:'בלי רמזים, ערבוב אחד, חלוקה אקראית שלא תמיד פתירה.',hints:0,shuf:1,solv:false,dim:false}];
+function mjGeo(P){return P.map((a,i)=>{const ab=[],l=[],r=[];
+  P.forEach((b,j)=>{if(i===j)return;const dx=b.x-a.x,dy=b.y-a.y;if(Math.abs(dy)>=2)return;
+    if(b.z===a.z+1&&Math.abs(dx)<2)ab.push(j);else if(b.z===a.z){if(dx===-2)l.push(j);else if(dx===2)r.push(j);}});
+  return {ab,l,r};});}
+function mjFree(G,pr,i){if(!pr[i])return false;const g=G[i];return g.ab.every(j=>!pr[j])&&(g.l.every(j=>!pr[j])||g.r.every(j=>!pr[j]));}
+function mjPairs(){const all=[],CN='一二三四五六七八九';
+  for(let s=0;s<3;s++)for(let n=1;n<=9;n++){const f={k:'s'+s+n,s,n};all.push([f,f],[f,f]);}
+  ['東','南','西','北'].forEach((w,i)=>{const f={k:'w'+i,w};all.push([f,f],[f,f]);});
+  [['中','#c81e1e'],['發','#15803d'],['白','#1d4ed8']].forEach(([w,c],i)=>{const f={k:'d'+i,w,c};all.push([f,f],[f,f]);});
+  const FL=['🌸','🌼','🌺','🌷'],SE=['🌱','☀️','🍂','❄️'];
+  all.push([{k:'F',e:FL[0]},{k:'F',e:FL[1]}],[{k:'F',e:FL[2]},{k:'F',e:FL[3]}],[{k:'S',e:SE[0]},{k:'S',e:SE[1]}],[{k:'S',e:SE[2]},{k:'S',e:SE[3]}]);
+  return shuffle(all);} // 72 pairs = 144 tiles
+// Deal so the board is solvable: remove random free pairs from the full board, and give each removed pair matching faces.
+function mjDeal(G,present,pairs){const idx=[];present.forEach((p,i)=>{if(p)idx.push(i);});
+  for(let t=0;t<300;t++){const pr=present.slice(),order=[];let left=idx.length,ok=true;
+    while(left>0){const fr=idx.filter(i=>mjFree(G,pr,i));if(fr.length<2){ok=false;break;}
+      const a=fr.splice(Math.random()*fr.length|0,1)[0],b=fr[Math.random()*fr.length|0];
+      pr[a]=pr[b]=false;order.push([a,b]);left-=2;}
+    if(ok){const faces=Array(G.length).fill(null),ps=shuffle(pairs.slice());order.forEach(([a,b],k)=>{faces[a]=ps[k][0];faces[b]=ps[k][1];});return faces;}}
+  return null;}
+function mjFace(f){
+  if(f.e)return `<span class="me">${f.e}</span>`;
+  if(f.w)return `<span class="mw" style="color:${f.c||'#111'}">${f.w}</span>`;
+  if(f.s===2)return `<span class="mn" style="color:#111">${'一二三四五六七八九'[f.n-1]}</span><span class="ms" style="color:#c81e1e">萬</span>`;
+  if(f.s===0)return `<span class="mn" style="color:#1d4ed8">${f.n}</span><span class="ms" style="color:#1d4ed8">●</span>`;
+  return `<span class="mn" style="color:#15803d">${f.n}</span><span class="ms" style="color:#15803d">竹</span>`;}
+games.mahjong={title:'מה ג׳ונג',icon:'🀄',
+ stat(){const b=store.get('mj_best',{});const n=new Set(Object.keys(b).map(k=>k.split('_')[0])).size;return n?`הושלמו ${n} מתוך ${MJ_LAYOUTS.length} מסכים`:'עוד לא שוחק';},
+ mount(v){this.v=v;this.menu();},
+ unmount(){this.stop();},
+ stop(){clearInterval(this.tm);this.tm=null;
+   if(this.onResize){window.removeEventListener('resize',this.onResize);this.onResize=null;}
+   if(this.st&&!this.st.won)store.set('mj_state',this.st);this.st=null;},
+ back(){if(this.inGame){this.menu();return true;}return false;},
+ menu(){this.stop();this.inGame=false;const v=this.v;v.className='pad';v.innerHTML='';v.scrollTop=0;setActions([]);
+  const di=Math.min(2,store.get('mj_diff',0));
+  const seg=el('div','seg');MJ_DIFF.forEach((d,i)=>{const b=el('button',i===di?'on':'',d.n);b.onclick=()=>{store.set('mj_diff',i);this.menu();};seg.append(b);});
+  v.append(el('p','lead','רמת קושי:'),seg,el('p','hint2',MJ_DIFF[di].d));
+  const sv=store.get('mj_state',null);
+  if(sv&&!sv.won&&sv.faces&&MJ_LAYOUTS[sv.li]){const c=el('button','big go',`<b>▶ המשך משחק</b><span>${MJ_LAYOUTS[sv.li].n} · ${MJ_DIFF[sv.di].n}</span><small>נשארו ${sv.faces.filter(Boolean).length} אבנים · ${fmt(sv.time)}</small>`);
+    c.onclick=()=>this.play(sv.li,sv.di,sv);v.append(c);}
+  v.append(el('p','lead','בחרו מסך:'));
+  const best=store.get('mj_best',{});
+  MJ_LAYOUTS.forEach((L,li)=>{const b=best[li+'_'+di];
+    const bt=el('button','big',`<b>${li+1}. ${L.n}</b><span>${L.P.length} אבנים</span><small>${b!=null?'✓ שיא ברמה הזאת: '+fmt(b):'עוד לא הושלם ברמה הזאת'}${L.wide?' · לוח רחב: כדאי לסובב את הטלפון או להגדיל עם 🔍':''}</small>`);
+    bt.onclick=()=>this.play(li,di,null);v.append(bt);});
+  const h=el('button','link','איך משחקים?');
+  h.onclick=()=>modal('איך משחקים מה ג׳ונג','מסירים זוגות של אבנים זהות.<br>אפשר לבחור רק אבן פנויה: שאין עליה אבן אחרת, ושהצד הימני או השמאלי שלה פנוי.<br>כל הפרחים מתאימים זה לזה, וכל עונות השנה מתאימות זו לזו.<br>המטרה: לפנות את כל הלוח.');
+  v.append(h);},
+ newState(li,di){const L=MJ_LAYOUTS[li],G=L.G||(L.G=mjGeo(L.P)),D=MJ_DIFF[di],pairs=mjPairs().slice(0,L.P.length/2);
+  let faces=D.solv?mjDeal(G,Array(L.P.length).fill(true),pairs):null;if(!faces)faces=shuffle(pairs.flat());
+  return {li,di,faces,time:0,moves:0,hints:0,shuf:0,won:false};},
+ play(li,di,saved){
+  this.stop();this.inGame=true;$('#modal').hidden=true;const self=this,v=this.v,L=MJ_LAYOUTS[li],D=MJ_DIFF[di],P=L.P,G=L.G||(L.G=mjGeo(L.P));
+  const st=saved||this.newState(li,di);this.st=st;let sel=-1,undo=[];
+  const opts=Object.assign({zoom:1},store.get('mj_opts',{}));
+  v.className='felt';v.innerHTML='';
+  const bar=el('div','sbar'),aEl=el('span'),tEl=el('span');bar.append(aEl,tEl);
+  const wrap=el('div','mjwrap'),board=el('div','mjb');wrap.dir='ltr';board.dir='ltr';wrap.append(board);v.append(bar,wrap);
+  const save=()=>{if(!st.won)store.set('mj_state',st);};
+  const isFree=i=>mjFree(G,st.faces,i);
+  function pairsAvail(){const m={};st.faces.forEach((f,i)=>{if(f&&isFree(i))(m[f.k]=m[f.k]||[]).push(i);});return Object.values(m).filter(a=>a.length>1);}
+  function render(){
+    const W=wrap.clientWidth-12,H=wrap.clientHeight-12,dr=.1;
+    let tw=Math.floor(Math.min(W/(L.cols+(L.Z+1)*dr),H/(L.rows*1.3+(L.Z+1)*dr)));
+    tw=Math.max(18,Math.round(tw*(opts.zoom||1)));
+    const th=Math.round(tw*1.3),dd=Math.max(2,Math.round(tw*dr));
+    board.style.width=Math.ceil(L.cols*tw+(L.Z+1)*dd)+'px';board.style.height=Math.ceil(L.rows*th+(L.Z+1)*dd)+'px';
+    board.style.setProperty('--tw',tw+'px');board.style.setProperty('--th',th+'px');board.style.setProperty('--dd',dd+'px');
+    const frag=document.createDocumentFragment();
+    L.order.forEach(i=>{const f=st.faces[i];if(!f)return;const p=P[i];const e=el('div','mj',mjFace(f));e.dataset.i=i;
+      e.style.left=(p.x/2*tw+(L.Z-p.z)*dd)+'px';e.style.top=(p.y/2*th+(L.Z-p.z)*dd)+'px';
+      if(i===sel)e.classList.add('sel');else if(D.dim&&!isFree(i))e.classList.add('blk');frag.append(e);});
+    board.textContent='';board.append(frag);status();}
+  function status(){const left=st.faces.filter(Boolean).length,pa=pairsAvail().reduce((a,x)=>a+Math.floor(x.length/2),0);
+    aEl.textContent=`נשארו: ${left}`+(D.dim?` · זוגות פנויים: ${pa}`:'');tEl.textContent='⏱ '+fmt(st.time);}
+  function after(){save();
+    if(st.faces.every(f=>!f)){st.won=true;store.del('mj_state');const b=store.get('mj_best',{}),k=li+'_'+di,nb=b[k]==null||st.time<b[k];
+      if(nb){b[k]=st.time;store.set('mj_best',b);}
+      setTimeout(()=>modal('ניצחת! 🎉',`פיניתם את "${L.n}" ברמה ${D.n}<br>זמן: ${fmt(st.time)}${nb?'<br>🏆 שיא חדש!':''}`,
+        [{t:'למסך הבא',primary:true,fn:()=>self.play((li+1)%MJ_LAYOUTS.length,di,null)},{t:'לשחק שוב',fn:()=>self.play(li,di,null)},{t:'לתפריט',fn:()=>self.menu()}]),250);return;}
+    if(!pairsAvail().length){const can=st.shuf<D.shuf;
+      modal('אין יותר זוגות פנויים',can?`אפשר לערבב את האבנים שנשארו (${D.shuf>=99?'ללא הגבלה':'נשארו '+(D.shuf-st.shuf)+' ערבובים'}).`:'נגמרו הערבובים במשחק הזה.',
+        [...(can?[{t:'ערבוב 🔀',primary:true,fn:shuffleRest}]:[]),{t:'ביטול מהלך',fn:doUndo},{t:'משחק חדש',fn:()=>self.play(li,di,null)}]);}}
+  function shuffleRest(){if(st.shuf>=D.shuf){modal('אין ערבובים',D.shuf>=99?'':'נגמרו הערבובים במשחק הזה.');return;}
+    const byK={};st.faces.forEach(f=>{if(f)(byK[f.k]=byK[f.k]||[]).push(f);});
+    const pairs=[];Object.values(byK).forEach(a=>{for(let j=0;j+1<a.length;j+=2)pairs.push([a[j],a[j+1]]);});
+    const pr=st.faces.map(Boolean);let nf=mjDeal(G,pr,pairs);
+    if(!nf){const flat=shuffle(pairs.flat());nf=Array(P.length).fill(null);let k=0;pr.forEach((p,i)=>{if(p)nf[i]=flat[k++];});}
+    st.faces=nf;st.shuf++;undo=[];sel=-1;render();after();}
+  function hint(){if(st.hints>=D.hints){modal('אין רמזים',D.hints?'נגמרו הרמזים במשחק הזה.':'ברמה קשה אין רמזים.');return;}
+    const pa=pairsAvail();if(!pa.length){after();return;}
+    st.hints++;sel=-1;render();save();
+    pa[0].slice(0,2).forEach(i=>{const e=board.querySelector(`[data-i="${i}"]`);if(e){e.classList.add('hint');e.scrollIntoView({block:'nearest',inline:'nearest'});}});}
+  function doUndo(){const u=undo.pop();if(!u||st.won)return;st.faces[u[0]]=u[1];st.faces[u[2]]=u[3];st.moves--;sel=-1;save();render();}
+  board.addEventListener('click',e=>{if(st.won)return;const t=e.target.closest('.mj');if(!t)return;const i=+t.dataset.i;
+    if(!isFree(i)){shakeEl(t);return;}
+    if(sel<0){sel=i;render();return;}
+    if(sel===i){sel=-1;render();return;}
+    if(st.faces[sel].k===st.faces[i].k){const a=sel;sel=-1;undo.push([a,st.faces[a],i,st.faces[i]]);
+      const ea=board.querySelector(`[data-i="${a}"]`);if(ea)ea.classList.add('gone');t.classList.add('gone');
+      st.faces[a]=null;st.faces[i]=null;st.moves++;setTimeout(()=>{if(board.isConnected){render();after();}},160);}
+    else{sel=i;render();}});
+  setActions([{t:'↶',label:'ביטול מהלך',fn:doUndo},{t:'💡',label:'רמז',fn:hint},{t:'🔀',label:'ערבוב',fn:()=>modal('לערבב את האבנים?',D.shuf>=99?'':`נשארו ${D.shuf-st.shuf} ערבובים.`,[{t:'ערבוב',primary:true,fn:shuffleRest},{t:'ביטול'}])},
+    {t:'🔍',label:'הגדלה',fn:()=>{opts.zoom=opts.zoom>1?1:1.7;store.set('mj_opts',opts);render();wrap.scrollLeft=(wrap.scrollWidth-wrap.clientWidth)/2;wrap.scrollTop=(wrap.scrollHeight-wrap.clientHeight)/2;}},{t:'חדש',fn:()=>confirmNew(()=>self.play(li,di,null))}]);
+  this.tm=setInterval(()=>{if(document.hidden||st.won)return;st.time++;tEl.textContent='⏱ '+fmt(st.time);if(st.time%5===0)save();},1000);
+  this.onResize=()=>render();window.addEventListener('resize',this.onResize);
+  save();render();}};
+
 /* ---------- app shell ---------- */
 let current=null,currentKey=null,navOk=true,installEvt=null;
 function open(name){
@@ -538,7 +685,7 @@ window.addEventListener('popstate',e=>{
 function renderMenu(v){v.classList.add('pad');
   const sec=(t,list)=>{v.append(el('h3','sec',t));const grid=el('div','grid');
     list.forEach(k=>{const g=games[k];const t=el('button','tile',`<div class="ic">${g.icon}</div><div class="nm">${g.title}</div><div class="st">${g.stat()}</div>`);t.onclick=()=>go(k);grid.append(t);});v.append(grid);};
-  sec('משחקי חשיבה',['g2048','memory','trivia']);
+  sec('משחקי חשיבה',['g2048','memory','trivia','mahjong']);
   sec('סוליטייר',['klondike','open','pyramid']);
   const foot=el('div','foot');
   let ready=false;try{ready=!!(navigator.serviceWorker&&navigator.serviceWorker.controller);}catch(e){}
