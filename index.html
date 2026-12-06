@@ -919,7 +919,7 @@ const TRIVIA=[
 ["מהי לולאה אינסופית?", "לולאה שתנאי העצירה שלה אף פעם לא מתקיים", "לולאה שרצה פעם אחת בלבד", "לולאה בלי גוף", "לולאה שעוברת על מערך ריק"]]}];
 const QMAP={};TRIVIA.forEach(cat=>cat.q.forEach((q,i)=>{QMAP[cat.id+i]={cat,q};}));
 const QTOTAL=Object.keys(QMAP).length;
-const TRIVIA_POOL={gen:['gen','sci','geo','his']}; // ידע כללי כולל גם מדע, גאוגרפיה והיסטוריה
+const TRIVIA_POOL={gen:['gen','sci','geo','his','spt']}; // ידע כללי כולל גם מדע, גאוגרפיה, היסטוריה וספורט
 const trPool=id=>TRIVIA_POOL[id]||[id];
 games.trivia={title:'טריוויה',icon:'❓',
  prog(){const p=store.get('triv',{});return {c:p.c||{},wrong:p.wrong||[]};},
