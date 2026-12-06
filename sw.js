@@ -1,6 +1,6 @@
 // Service worker: keeps every file in the cache so the games work with no network.
 // After changing any file, bump CACHE (v1 -> v2) so phones pick up the new version.
-const CACHE = 'offline-games-v5';
+const CACHE = 'offline-games-v6';
 const ASSETS = ['./', './index.html', './manifest.json', './icon-192.png', './icon-512.png'];
 
 self.addEventListener('install', e => {
