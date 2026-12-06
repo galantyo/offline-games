@@ -791,6 +791,8 @@ const TRIVIA=[
 ["מהי לולאה אינסופית?", "לולאה שתנאי העצירה שלה אף פעם לא מתקיים", "לולאה שרצה פעם אחת בלבד", "לולאה בלי גוף", "לולאה שעוברת על מערך ריק"]]}];
 const QMAP={};TRIVIA.forEach(cat=>cat.q.forEach((q,i)=>{QMAP[cat.id+i]={cat,q};}));
 const QTOTAL=Object.keys(QMAP).length;
+const TRIVIA_POOL={gen:['gen','sci','geo','his']}; // ידע כללי כולל גם מדע, גאוגרפיה והיסטוריה
+const trPool=id=>TRIVIA_POOL[id]||[id];
 games.trivia={title:'טריוויה',icon:'❓',
  prog(){const p=store.get('triv',{});return {c:p.c||{},wrong:p.wrong||[]};},
  stat(){const p=this.prog();const n=Object.values(p.c).reduce((a,x)=>a+x.ok.length,0);return n?`${n} מתוך ${QTOTAL} נענו נכון`:'עוד לא שוחק';},
@@ -798,14 +800,15 @@ games.trivia={title:'טריוויה',icon:'❓',
  back(){if(this.inRound){this.menu();return true;}return false;},
  menu(){this.inRound=false;const v=this.v,p=this.prog();v.innerHTML='';v.scrollTop=0;setActions([]);
   v.append(el('p','lead','בחרו נושא. בכל סבב 10 שאלות, וקודם מופיעות שאלות שעוד לא עניתם עליהן נכון.'));
-  TRIVIA.forEach(cat=>{const c=p.c[cat.id],ok=c?c.ok.length:0;
-    const bt=el('button','big',`<b>${cat.icon} ${cat.name}</b><span>${ok}/${cat.q.length} ✓</span><small>${c&&c.best!=null?`שיא בסבב: ${c.best} מתוך 10`:'עוד לא שוחק'}</small>`);
+  TRIVIA.forEach(cat=>{const c=p.c[cat.id],pool=trPool(cat.id);
+    const ok=pool.reduce((a,id)=>a+(p.c[id]?p.c[id].ok.length:0),0),tot=pool.reduce((a,id)=>a+TRIVIA.find(t=>t.id===id).q.length,0);
+    const bt=el('button','big',`<b>${cat.icon} ${cat.name}</b><span>${ok}/${tot} ✓</span><small>${c&&c.best!=null?`שיא בסבב: ${c.best} מתוך 10`:'עוד לא שוחק'}</small>`);
     bt.onclick=()=>this.round(cat.id);v.append(bt);});
   const mix=el('button','big','<b>🎲 ערבוב מכל הנושאים</b><span>10 שאלות</span>');mix.onclick=()=>this.round('all');v.append(mix);
   if(p.wrong.length){const w=el('button','big warn',`<b>🔁 חזרה על טעויות</b><span>${p.wrong.length} שאלות</span>`);w.onclick=()=>this.round('wrong');v.append(w);}
   const rs=el('button','link','איפוס ההתקדמות');rs.onclick=()=>modal('לאפס את ההתקדמות?','כל השיאים והטעויות השמורות יימחקו.',[{t:'איפוס',primary:true,fn:()=>{store.del('triv');this.menu();}},{t:'ביטול'}]);v.append(rs);},
  round(mode){const p=this.prog();let ids=Object.keys(QMAP);
-  if(mode==='wrong')ids=p.wrong.filter(id=>QMAP[id]);else if(mode!=='all')ids=ids.filter(id=>QMAP[id].cat.id===mode);
+  if(mode==='wrong')ids=p.wrong.filter(id=>QMAP[id]);else if(mode!=='all'){const pool=trPool(mode);ids=ids.filter(id=>pool.includes(QMAP[id].cat.id));}
   const okSet=new Set(Object.values(p.c).flatMap(c=>c.ok));
   ids=shuffle(ids.filter(id=>!okSet.has(id))).concat(shuffle(ids.filter(id=>okSet.has(id)))).slice(0,10);
   if(!ids.length){this.menu();return;}
